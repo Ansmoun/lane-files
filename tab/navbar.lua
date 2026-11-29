@@ -188,6 +188,10 @@ function M.new(theme, handlers)
             if path then path_input:set_text(path) end
             path_stack:set_active("edit")
             path_input:set_focused(true)
+            -- Estilo PCManFM/Thunar: escribir reemplaza la ruta.
+            if path_input.select_all then
+                path_input:select_all()
+            end
         end,
         -- Cancela el timer pendiente del breadcrumb. El consumidor
         -- lo llama cada vez que navega a otro sitio para que el

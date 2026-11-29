@@ -337,6 +337,13 @@ function TabView.new(srv, theme, opts)
     -- ── Navegación ───────────────────────────────────────────
     navigate_to = function(path, push_history)
         if path == self.state.cwd then return end
+        if not fs.is_dir(path) then
+            log.warn("files", "navegar: no existe o no es carpeta: %s", path)
+            if opts.on_error then
+                opts.on_error("No existe la carpeta: " .. path)
+            end
+            return
+        end
         self.state:set_cwd(path, push_history)
         refresh()
         if opts.on_cwd_change then
@@ -349,20 +356,30 @@ function TabView.new(srv, theme, opts)
     end
 
     go_back = function()
-        if self.state:go_back() then
-            refresh()
-            if opts.on_cwd_change then
-                opts.on_cwd_change(self.state.cwd)
+        while self.state:go_back() do
+            if fs.is_dir(self.state.cwd) then
+                refresh()
+                if opts.on_cwd_change then
+                    opts.on_cwd_change(self.state.cwd)
+                end
+                return
             end
+            log.warn("files", "volver: la carpeta ya no existe: %s",
+                self.state.cwd)
         end
     end
 
     go_forward = function()
-        if self.state:go_forward() then
-            refresh()
-            if opts.on_cwd_change then
-                opts.on_cwd_change(self.state.cwd)
+        while self.state:go_forward() do
+            if fs.is_dir(self.state.cwd) then
+                refresh()
+                if opts.on_cwd_change then
+                    opts.on_cwd_change(self.state.cwd)
+                end
+                return
             end
+            log.warn("files", "adelante: la carpeta ya no existe: %s",
+                self.state.cwd)
         end
     end
 
@@ -875,6 +892,9 @@ function TabView.new(srv, theme, opts)
             end,
             on_properties = function() do_properties() end,
             on_open_with  = function() do_open_with() end,
+            on_open_new_tab = opts.on_open_new_tab and function()
+                opts.on_open_new_tab(entry.path)
+            end or nil,
             on_extract_here = do_extract_here,
             on_extract_to   = do_extract_to,
             on_compress     = do_compress,

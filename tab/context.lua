@@ -28,7 +28,7 @@ function M.for_entry(opts)
     }
     if opts.is_dir and opts.on_open_new_tab then
         items[#items + 1] = {
-            label = "Abrir en nueva ventana",
+            label = "Abrir en nueva pestaña",
             on_click = opts.on_open_new_tab,
         }
     end

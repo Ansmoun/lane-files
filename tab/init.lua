@@ -83,6 +83,16 @@ function Tabs:add(initial_path, snapshot)
                 navbar_ref.start_edit(cwd)
             end
         end,
+        on_open_new_tab = function(path)
+            if self.opts.on_open_new_tab then
+                self.opts.on_open_new_tab(path)
+            end
+        end,
+        on_error = function(msg)
+            if self.opts.on_status_error then
+                self.opts.on_status_error(msg)
+            end
+        end,
     })
     view.tab_id = id
     view.tab_name = name
@@ -376,6 +386,13 @@ function M.new(srv, theme, opts)
             or os.getenv("HOME"))
         view_stack:add(entry.id, entry.view.widget)
         switch_to(entry.id)
+    end
+
+    -- Ganchos para las pestañas: disponibles en Tabs:add vía
+    -- tabs.opts (new_tab y status_view son locales del build).
+    tabs.opts.on_open_new_tab = function(p) new_tab(p) end
+    tabs.opts.on_status_error = function(msg)
+        if status_view then status_view:set_info(msg) end
     end
 
     tabs.on_tab_renamed = function() sync_tabs_bar() end

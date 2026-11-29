@@ -108,10 +108,17 @@ function M.show(opts)
     local on_done = opts.on_done
     local on_cancel = opts.on_cancel
 
-    local verb = (mode == "copy") and "Copiando" or "Pasando"
+    local VERBS = {
+        copy     = "Copiando",
+        move     = "Pasando",
+        extract  = "Extrayendo",
+        compress = "Comprimiendo",
+    }
+    local verb = VERBS[mode] or VERBS.copy
+    local total_items = (handle and handle.total_items) or 0
     local title = string.format("%s %d %s", verb,
-        handle and handle.total_items or 0,
-        (handle and handle.total_items == 1) and "elemento" or "elementos")
+        total_items,
+        total_items == 1 and "elemento" or "elementos")
 
     local win
     local state = { done = false }
@@ -185,9 +192,9 @@ function M.show(opts)
 
         local pct = 0
         if st.total_bytes and st.total_bytes > 0 then
-            pct = math.min(1, st.bytes_done / st.total_bytes)
-        elseif st.total_items > 0 then
-            pct = math.min(1, st.done_items / st.total_items)
+            pct = math.min(1, (st.bytes_done or 0) / st.total_bytes)
+        elseif (st.total_items or 0) > 0 then
+            pct = math.min(1, (st.done_items or 0) / st.total_items)
         end
         bar:set_pct(pct)
         pct_lbl:set_text(string.format("%d%%", math.floor(pct * 100 + 0.5)))
@@ -196,8 +203,8 @@ function M.show(opts)
         if #name > 52 then name = name:sub(1, 49) .. "..." end
         current_lbl:set_text(name)
 
-        file_bar:set_pct(st.current_total > 0
-            and (st.current_done / st.current_total) or 0)
+        file_bar:set_pct((st.current_total or 0) > 0
+            and ((st.current_done or 0) / st.current_total) or 0)
 
         local parts = {
             string.format("%d / %d", st.done_items or 0,
@@ -361,6 +368,79 @@ function M.show(opts)
 
     _current = { close = close_dialog }
     log.info("progress", "abierto: %s", title)
+end
+
+-- track: monitorizacion de una operacion SIN abrir el dialogo
+-- de entrada. Se usa para operaciones que suelen ser rapidas
+-- (extraccion de un tar chico, pegar 3 archivos): la vista se
+-- refresca igual al terminar y el dialogo SOLO aparece si la
+-- operacion tarda mas de grace_ms.
+--
+-- opts:
+--   parent_win, srv, theme   (los mismos de M.show)
+--   handle                   handle con tick/is_done/status/cancel
+--   mode                     "copy" | "move" | "extract" | "compress"
+--   refresh                  function() llamado SIEMPRE al terminar
+--                            (y otra vez 150 ms despues, por los
+--                            filesystems que reflejan el cambio
+--                            unos ms tarde)
+--   on_done / on_cancel      callbacks optativos (solo si el
+--                            dialogo llego a abrirse)
+--   threshold_bytes          bajo este total nunca se abre dialogo
+--                            (default 1 MB)
+--   grace_ms                 default 400
+function M.track(opts)
+    local srv    = opts.srv
+    local handle = opts.handle
+    if not srv or not handle then return end
+
+    local timer = require("lib.timer")
+    local threshold = opts.threshold_bytes or (1024 * 1024)
+    local grace     = opts.grace_ms or 400
+    -- Los handles de archvos (tar/zip) no traen total_bytes; su
+    -- tamano es en items. Solo lo consideramos pequeño si ambos
+    -- indicadores dicen que es trivial.
+    local small_op  = (handle.total_bytes or 0) < threshold
+        and (handle.total_items or 0) <= 1
+    local shown     = false
+    local start_t   = timer.now_ms()
+
+    local function done_refresh()
+        local errors = handle:status().errors or {}
+        for _, e in ipairs(errors) do
+            log.warn("files", "ops: %s", e)
+        end
+        if opts.refresh then
+            opts.refresh()
+            local w = opts.parent_win
+            if w then
+                srv:add_timeout(150, function()
+                    if w and not w.destroyed then opts.refresh() end
+                end)
+            end
+        end
+    end
+
+    local poll_tm
+    poll_tm = srv:add_timer(60, function()
+        if handle:is_done() then
+            poll_tm:cancel()
+            done_refresh()
+            return
+        end
+        if shown or small_op then return end
+        if (timer.now_ms() - start_t) < grace then return end
+        shown = true
+        M.show {
+            parent_win = opts.parent_win,
+            srv        = srv,
+            theme      = opts.theme,
+            handle     = handle,
+            mode       = opts.mode,
+            on_done    = opts.on_done,
+            on_cancel  = opts.on_cancel,
+        }
+    end)
 end
 
 function M.close_current()

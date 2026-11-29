@@ -179,6 +179,18 @@ function State:select_all()
     end
 end
 
+-- Ctrl+Shift+A: invierte la seleccion. Lo que estaba marcado se
+-- desmarca y viceversa (como Thunar/PCManFM).
+function State:invert_selection()
+    local inv = {}
+    for _, e in ipairs(self.entries) do
+        if self.selected_set[e.path] ~= true then
+            inv[e.path] = true
+        end
+    end
+    self.selected_set = inv
+end
+
 -- Devuelve true si el path está en el conjunto.
 function State:is_selected(path)
     return self.selected_set[path] == true

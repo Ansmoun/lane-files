@@ -182,6 +182,13 @@ function M.new(theme, handlers)
         menubar    = menubar,
         path_input = path_input,
         path_stack = path_stack,
+        -- Entra en modo edicion de ruta (Ctrl+L / doble click).
+        -- path opcional: precarga el input con esa ruta.
+        start_edit = function(path)
+            if path then path_input:set_text(path) end
+            path_stack:set_active("edit")
+            path_input:set_focused(true)
+        end,
         -- Cancela el timer pendiente del breadcrumb. El consumidor
         -- lo llama cada vez que navega a otro sitio para que el
         -- click diferido no lo saque de donde está.

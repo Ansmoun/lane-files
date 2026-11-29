@@ -19,6 +19,7 @@ local M = {}
 --   on_trash   -- Delete sobre la selección
 --   on_delete  -- Shift+Delete sobre la selección
 --   on_mkdir   -- Ctrl+Shift+N en el cwd
+--   on_invert  -- Ctrl+Shift+A, invertir seleccion
 --   on_refresh -- F5
 --   on_edit_path -- Ctrl+L, enfocar breadcrumb para editar ruta
 --   on_focus_filter -- Ctrl+F, enfocar el filtro
@@ -42,6 +43,7 @@ function M.make_on_key(opts)
     local on_trash  = opts.on_trash
     local on_delete = opts.on_delete
     local on_mkdir  = opts.on_mkdir
+    local on_invert = opts.on_invert
     local on_refresh = opts.on_refresh
     local on_edit_path = opts.on_edit_path
     local on_focus_filter = opts.on_focus_filter
@@ -68,8 +70,18 @@ function M.make_on_key(opts)
             return true
         end
 
+        -- Ctrl+Shift+A: invertir la seleccion (antes de Ctrl+A;
+        -- si no, el branch de ctrl+a se la come)
+        -- OJO: con shift el keysym es mayuscula ("A", no "a"),
+        -- igual que "N" en Ctrl+Shift+N. Comparar en minuscula.
+        if key.name:lower() == "a" and key.mods.ctrl and key.mods.shift then
+            state:invert_selection()
+            if redraw then redraw() end
+            return true
+        end
+
         -- Ctrl+A: seleccionar todo lo visible
-        if key.name == "a" and key.mods.ctrl then
+        if key.name == "a" and key.mods.ctrl and not key.mods.shift then
             state:select_all()
             if redraw then redraw() end
             return true
@@ -82,7 +94,7 @@ function M.make_on_key(opts)
         end
 
         -- Ctrl+Shift+N: crear carpeta
-        if key.name == "n" and key.mods.ctrl and key.mods.shift then
+        if key.name:lower() == "n" and key.mods.ctrl and key.mods.shift then
             if on_mkdir then on_mkdir() end
             return true
         end

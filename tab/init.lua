@@ -33,6 +33,11 @@ local session    = require("tab.session")
 
 local M = {}
 
+-- Referencia al navbar de la ventana en curso. La asigna el build
+-- al crearla; la necesita Tabs:add (definido antes) para el Ctrl+L.
+-- Resuelve en tiempo de llamada, no de creacion de la tab.
+local navbar_ref
+
 -- ── Gestor de pestañas ─────────────────────────────────────
 local Tabs = {}
 Tabs.__index = Tabs
@@ -73,6 +78,11 @@ function Tabs:add(initial_path, snapshot)
             self:_on_bookmarks_change()
         end,
         get_parent_window = function() return self.window end,
+        on_edit_path = function(cwd)
+            if navbar_ref and navbar_ref.start_edit then
+                navbar_ref.start_edit(cwd)
+            end
+        end,
     })
     view.tab_id = id
     view.tab_name = name
@@ -570,6 +580,9 @@ function M.new(srv, theme, opts)
                 { label = "Seleccionar todo", on_click = function()
                     if v then v.state:select_all(); v.redraw() end
                 end },
+                { label = "Invertir selección", on_click = function()
+                    if v then v.state:invert_selection(); v.redraw() end
+                end },
                 { label = "Filtrar...", on_click = do_open_filter },
             }
         end },
@@ -665,6 +678,7 @@ function M.new(srv, theme, opts)
 
     -- ── Navbar ──────────────────────────────────────────────
     navbar_view = navbar.new(theme, {
+        -- (la referencia para Tabs:add se publica justo despues)
         srv     = srv,
         back    = go_back,
         forward = go_forward,
@@ -681,6 +695,7 @@ function M.new(srv, theme, opts)
         -- fila completa de menús. Libera ~400px de ancho.
         compact_menubar = true,
     })
+    navbar_ref = navbar_view
 
     -- ── Layout ──────────────────────────────────────────────
     -- Fila superior: hamburguesa, espacio, pestañas, spacer

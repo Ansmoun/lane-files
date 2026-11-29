@@ -192,6 +192,32 @@ function M.touch(parent, name)
     return false, "touch falló"
 end
 
+-- ── Crear enlace simbólico ─────────────────────────────
+-- Enlace al path dado dentro de parent. Nombre estilo
+-- "nombre (enlace)", numerando si ya existe, como el resto
+-- de nombres generados por el gestor.
+function M.symlink(path, parent)
+    if not path or path == "" then
+        return false, "ruta vacía"
+    end
+    local base = path:match("[^/]+$") or path
+    local name = base .. " (enlace)"
+    local dst = join(parent, name)
+    local n = 1
+    while path_exists(dst) do
+        n = n + 1
+        name = base .. " (enlace " .. n .. ")"
+        dst = join(parent, name)
+    end
+
+    local ok = os.execute("ln -s " .. shq(path) .. " " ..
+        shq(dst) .. " 2>/dev/null")
+    if ok == true or ok == 0 then
+        return true
+    end
+    return false, "ln -s falló"
+end
+
 -- ── Enviar a papelera ────────────────────────────────────────────
 -- Prefiere gio trash (GNOME, estándar en freedesktop). Cae a
 -- trash-put de trash-cli. Si ninguno está, devuelve error para

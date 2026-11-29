@@ -59,6 +59,37 @@ function M.for_entry(opts)
             on_click = opts.on_open_with,
         }
     end
+
+    -- Archivos comprimidos: extraer aquí / en otra carpeta.
+    if opts.is_archive and opts.on_extract_here then
+        items[#items + 1] = {
+            label = "Extraer aquí",
+            on_click = opts.on_extract_here,
+        }
+        if opts.on_extract_to then
+            items[#items + 1] = {
+                label = "Extraer en...",
+                on_click = opts.on_extract_to,
+            }
+        end
+    end
+
+    -- Comprimir la selección (uno o varios).
+    if opts.on_compress then
+        items[#items + 1] = {
+            label = "Comprimir...",
+            on_click = opts.on_compress,
+        }
+    end
+
+    -- Crear enlace simbólico (solo una entrada, como PCManFM).
+    if opts.on_symlink and opts.single then
+        items[#items + 1] = {
+            label = "Crear enlace",
+            on_click = opts.on_symlink,
+        }
+    end
+
     items[#items + 1] = { sep = true }
     items[#items + 1] = {
         label = "Copiar ruta",

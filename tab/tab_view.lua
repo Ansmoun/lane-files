@@ -1025,6 +1025,8 @@ function TabView.new(srv, theme, opts)
         open            = open_selected,
         input           = { focused = false },
         go_up           = go_up,
+        on_back         = go_back,
+        on_forward      = go_forward,
         toggle_bookmark = toggle_bookmark,
         on_copy         = do_copy,
         on_cut          = do_cut,

@@ -23,6 +23,8 @@ local M = {}
 --   on_refresh -- F5
 --   on_edit_path -- Ctrl+L, enfocar breadcrumb para editar ruta
 --   on_focus_filter -- Ctrl+F, enfocar el filtro
+--   on_back     -- Alt+Left, historial atras
+--   on_forward  -- Alt+Right, historial adelante
 --   on_move     -- function(dir) -> bool. Si devuelve true,
 --                  consumió el movimiento. Se llama antes de la
 --                  navegación lineal. Se usa para la grilla de
@@ -47,6 +49,8 @@ function M.make_on_key(opts)
     local on_refresh = opts.on_refresh
     local on_edit_path = opts.on_edit_path
     local on_focus_filter = opts.on_focus_filter
+    local on_back = opts.on_back
+    local on_forward = opts.on_forward
     local on_move = opts.on_move
 
     local function after_move()
@@ -149,6 +153,22 @@ function M.make_on_key(opts)
             return true
         end
 
+        -- Alt+Left/Right: historial. Alt+Up: carpeta padre.
+        if key.mods.alt and not input.focused then
+            if key.name == "Left" and on_back then
+                on_back()
+                return true
+            end
+            if key.name == "Right" and on_forward then
+                on_forward()
+                return true
+            end
+            if key.name == "Up" then
+                go_up()
+                return true
+            end
+        end
+
         -- Navegación con flechas. Si el input tiene foco, se lo
         -- dejamos a él (para mover el cursor de texto).
         if not input.focused then
@@ -162,6 +182,22 @@ function M.make_on_key(opts)
                 Left     = "left",
                 Right    = "right",
             }
+            -- Shift+flecha: extender la seleccion por rango
+            -- desde el ancla (no mueve el ancla), estilo
+            -- PCManFM/Thunar. Tiene prioridad sobre on_move.
+            if key.mods.shift then
+                local ext = {
+                    Down  = 1, Right = 1,
+                    Up    = -1, Left  = -1,
+                }
+                local d = ext[key.name]
+                if d then
+                    state:range_to(state.selected_idx + d)
+                    after_move()
+                    return true
+                end
+            end
+
             local dir = arrow_map[key.name]
             if dir and on_move and on_move(dir) then
                 after_move()

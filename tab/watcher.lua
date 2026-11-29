@@ -23,6 +23,7 @@
 --   w.fd                     -- el fd para Server:add_fd
 
 local ffi = require("bindings.cdef.inotify")
+local bit = require("bit")
 
 local M = {}
 
@@ -73,8 +74,21 @@ function M:watch(path, on_change)
     return true
 end
 
+-- IN_ISDIR: el evento es sobre el propio directorio vigilado, no
+-- sobre una entrada. Solo importa para DELETE_SELF/MOVE_SELF.
+local IN_ISDIR      = 0x40000000
+local IN_DELETE_SELF = 0x00000400
+local IN_MOVE_SELF   = 0x00000800
+
 -- Lee TODOS los eventos pendientes (drain) y avisa al consumidor
 -- una vez por rafaga. Devuelve true si hubo algun evento.
+--
+-- Filtro: los eventos sin nombre dirigidos al directorio mismo
+-- (IN_MODIFY/IN_ACCESS/IN_OPEN/IN_CLOSE con IN_ISDIR, tipicamente
+-- generados por la PROPIA lectura del listado) se ignoran. Sin
+-- esto el watcher se autoalimenta: listar dispara eventos ->
+-- refresco -> vuelve a listar -> eventos... bucle infinito que
+-- ademas rebota el scroll del usuario en cada ciclo.
 function M:drain()
     local any = false
     local buf = ffi.new("char[?]", 65536)
@@ -84,8 +98,14 @@ function M:drain()
         local off = 0
         while off < n do
             local ev = ffi.cast("struct inotify_event *", buf + off)
+            local self_dir = ev.len == 0
+                and bit.band(ev.mask, IN_ISDIR) ~= 0
+                and bit.band(ev.mask,
+                    bit.bor(IN_DELETE_SELF, IN_MOVE_SELF)) == 0
+            if not self_dir then
+                any = true
+            end
             off = off + EV_STRUCT + ev.len
-            any = true
         end
     end
     return any

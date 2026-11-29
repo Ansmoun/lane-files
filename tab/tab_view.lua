@@ -406,13 +406,16 @@ function TabView.new(srv, theme, opts)
                 icons_view:set_offset(off)
             end
         end
+        -- Sincronizar la seleccion con el archivo previo, pero SIN
+        -- scroll_to_selected(): el offset ya fue restaurado y forzar
+        -- la seleccion a la vista rebota el scroll al top en cada
+        -- refresco externo (PCManFM/Thunar solo siguen la seleccion
+        -- cuando el usuario la mueve con teclado, no al refrescar).
         if prev_sel then
             for i, e in ipairs(self.state.entries) do
                 if e.path == prev_sel.path then
                     self.state.selected_idx = i
-                    scroll_to_selected()
-                    redraw()
-                    return
+                    break
                 end
             end
         end

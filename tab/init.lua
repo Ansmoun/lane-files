@@ -576,6 +576,7 @@ function M.new(srv, theme, opts)
         { label = "Ver", build = function()
             local v = active()
             local mode = v and v.state.view_mode or "list"
+            local context = require("tab.context")
             return {
                 { label = "Vista de lista",
                   on_click = function() set_view("list") end,
@@ -583,6 +584,10 @@ function M.new(srv, theme, opts)
                 { label = "Vista de iconos",
                   on_click = function() set_view("icons") end,
                   enabled = mode ~= "icons" },
+                { sep = true },
+                { label = "Ordenar por",
+                  submenu = v and context.sort_items(v.state, v.refresh)
+                                  or nil },
                 { sep = true },
                 { label = (v and v.state.show_hidden
                           and "Ocultar ocultos" or "Mostrar ocultos"),

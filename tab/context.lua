@@ -85,6 +85,37 @@ function M.for_entry(opts)
     return items
 end
 
+-- Items de "Ordenar por". Compartido por el menu Ver y el menu
+-- contextual del fondo: ambos deben reflejar el criterio actual.
+--
+--   state    -- State del tab (sort_by, sort_desc)
+--   refresh  -- function() para reordenar la vista
+function M.sort_items(state, refresh)
+    local function mark(c)
+        return (state.sort_by == c) and "\xe2\x9c\x93 " or ""
+    end
+    local function set(c)
+        return function()
+            state.sort_by = c
+            state.sort_desc = false
+            if refresh then refresh() end
+        end
+    end
+    return {
+        { label = mark("name") .. "Nombre", on_click = set("name") },
+        { label = mark("size") .. "Tamaño", on_click = set("size") },
+        { label = mark("mtime") .. "Fecha de modificación",
+          on_click = set("mtime") },
+        { label = mark("type") .. "Tipo", on_click = set("type") },
+        { sep = true },
+        { label = (state.sort_desc and "\xe2\x9c\x93 " or "") .. "Descendente",
+          on_click = function()
+              state.sort_desc = not state.sort_desc
+              if refresh then refresh() end
+          end },
+    }
+end
+
 -- Construye los items para el fondo (sin entrada bajo el cursor).
 function M.for_background(opts)
     local items = {}
@@ -105,6 +136,14 @@ function M.for_background(opts)
         label = "Crear archivo",
         on_click = opts.on_touch,
     }
+
+    if opts.sort_submenu then
+        items[#items + 1] = { sep = true }
+        items[#items + 1] = {
+            label = "Ordenar por",
+            submenu = opts.sort_submenu,
+        }
+    end
 
     items[#items + 1] = { sep = true }
 

@@ -435,6 +435,7 @@ function TabView.new(srv, theme, opts)
 
             local handle, err = ops_async.start(mode, paths, dst, {
                 overwrite = overwrite,
+                srv       = srv,
             })
             if not handle then
                 log.warn("files", "pegar: %s", tostring(err))
@@ -772,12 +773,13 @@ function TabView.new(srv, theme, opts)
 
     local function show_context_for_background(mx, my)
         local items = context.for_background {
-            can_paste  = clipboard.has_content(),
-            on_paste   = function() do_paste() end,
-            on_mkdir   = function() do_mkdir() end,
-            on_touch   = function() do_touch() end,
-            on_refresh = function() refresh() end,
-            on_terminal = function() do_terminal() end,
+            can_paste    = clipboard.has_content(),
+            on_paste     = function() do_paste() end,
+            on_mkdir     = function() do_mkdir() end,
+            on_touch     = function() do_touch() end,
+            on_refresh   = function() refresh() end,
+            on_terminal  = function() do_terminal() end,
+            sort_submenu = context.sort_items(self.state, refresh),
         }
         local cm = ContextMenu.new(srv, parent_win(), theme)
         cm:show(mx, my, items)

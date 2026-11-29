@@ -19,9 +19,12 @@ local M = {}
 --   on_trash   -- Delete sobre la selección
 --   on_delete  -- Shift+Delete sobre la selección
 --   on_mkdir   -- Ctrl+Shift+N en el cwd
+--   on_invert  -- Ctrl+Shift+A, invertir seleccion
 --   on_refresh -- F5
 --   on_edit_path -- Ctrl+L, enfocar breadcrumb para editar ruta
 --   on_focus_filter -- Ctrl+F, enfocar el filtro
+--   on_back     -- Alt+Left, historial atras
+--   on_forward  -- Alt+Right, historial adelante
 --   on_move     -- function(dir) -> bool. Si devuelve true,
 --                  consumió el movimiento. Se llama antes de la
 --                  navegación lineal. Se usa para la grilla de
@@ -42,9 +45,12 @@ function M.make_on_key(opts)
     local on_trash  = opts.on_trash
     local on_delete = opts.on_delete
     local on_mkdir  = opts.on_mkdir
+    local on_invert = opts.on_invert
     local on_refresh = opts.on_refresh
     local on_edit_path = opts.on_edit_path
     local on_focus_filter = opts.on_focus_filter
+    local on_back = opts.on_back
+    local on_forward = opts.on_forward
     local on_move = opts.on_move
 
     local function after_move()
@@ -68,8 +74,18 @@ function M.make_on_key(opts)
             return true
         end
 
+        -- Ctrl+Shift+A: invertir la seleccion (antes de Ctrl+A;
+        -- si no, el branch de ctrl+a se la come)
+        -- OJO: con shift el keysym es mayuscula ("A", no "a"),
+        -- igual que "N" en Ctrl+Shift+N. Comparar en minuscula.
+        if key.name:lower() == "a" and key.mods.ctrl and key.mods.shift then
+            state:invert_selection()
+            if redraw then redraw() end
+            return true
+        end
+
         -- Ctrl+A: seleccionar todo lo visible
-        if key.name == "a" and key.mods.ctrl then
+        if key.name == "a" and key.mods.ctrl and not key.mods.shift then
             state:select_all()
             if redraw then redraw() end
             return true
@@ -82,7 +98,7 @@ function M.make_on_key(opts)
         end
 
         -- Ctrl+Shift+N: crear carpeta
-        if key.name == "n" and key.mods.ctrl and key.mods.shift then
+        if key.name:lower() == "n" and key.mods.ctrl and key.mods.shift then
             if on_mkdir then on_mkdir() end
             return true
         end
@@ -137,6 +153,22 @@ function M.make_on_key(opts)
             return true
         end
 
+        -- Alt+Left/Right: historial. Alt+Up: carpeta padre.
+        if key.mods.alt and not input.focused then
+            if key.name == "Left" and on_back then
+                on_back()
+                return true
+            end
+            if key.name == "Right" and on_forward then
+                on_forward()
+                return true
+            end
+            if key.name == "Up" then
+                go_up()
+                return true
+            end
+        end
+
         -- Navegación con flechas. Si el input tiene foco, se lo
         -- dejamos a él (para mover el cursor de texto).
         if not input.focused then
@@ -150,6 +182,22 @@ function M.make_on_key(opts)
                 Left     = "left",
                 Right    = "right",
             }
+            -- Shift+flecha: extender la seleccion por rango
+            -- desde el ancla (no mueve el ancla), estilo
+            -- PCManFM/Thunar. Tiene prioridad sobre on_move.
+            if key.mods.shift then
+                local ext = {
+                    Down  = 1, Right = 1,
+                    Up    = -1, Left  = -1,
+                }
+                local d = ext[key.name]
+                if d then
+                    state:range_to(state.selected_idx + d)
+                    after_move()
+                    return true
+                end
+            end
+
             local dir = arrow_map[key.name]
             if dir and on_move and on_move(dir) then
                 after_move()

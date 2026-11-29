@@ -43,6 +43,9 @@ function M.list_dir(path)
             local perms, _, _, _, size, mtime, name =
                 line:match("^(%S+)%s+(%d+)%s+(%S+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(.+)$")
             if perms and name then
+                -- Detectar el enlace ANTES de quitar " -> destino"
+                -- del nombre: ls marca los symlinks con 'l' en perms.
+                local is_link = perms:sub(1, 1) == "l"
                 name = name:gsub(" %-> .*$", "")
                 if name ~= "." and name ~= ".." then
                     local is_dir = perms:sub(1, 1) == "d"
@@ -50,6 +53,7 @@ function M.list_dir(path)
                     entries[#entries + 1] = {
                         name      = name,
                         is_dir    = is_dir,
+                        is_link   = is_link,
                         is_hidden = is_hidden,
                         size      = tonumber(size) or 0,
                         mtime     = tonumber(mtime) or 0,

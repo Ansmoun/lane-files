@@ -172,44 +172,11 @@ function State:set_sort(column)
     end
 end
 
--- Shift+flechas: la seleccion es EXACTAMENTE el rango
--- ancla..idx (se encoge si cruzas el ancla), como en
--- PCManFM/Thunar. No mueve el ancla.
-function State:range_to(idx)
-    local n = #self.entries
-    if n == 0 then return end
-    if idx < 1 then idx = 1 end
-    if idx > n then idx = n end
-    local a = self.anchor_idx or 1
-    if a < 1 then a = 1 end
-    if a > n then a = n end
-    self.selected_set = {}
-    local lo, hi = a, idx
-    if lo > hi then lo, hi = hi, lo end
-    for i = lo, hi do
-        local e = self.entries[i]
-        if e then self.selected_set[e.path] = true end
-    end
-    self.selected_idx = idx
-end
-
 function State:select_all()
     self.selected_set = {}
     for _, e in ipairs(self.entries) do
         self.selected_set[e.path] = true
     end
-end
-
--- Ctrl+Shift+A: invierte la seleccion. Lo que estaba marcado se
--- desmarca y viceversa (como Thunar/PCManFM).
-function State:invert_selection()
-    local inv = {}
-    for _, e in ipairs(self.entries) do
-        if self.selected_set[e.path] ~= true then
-            inv[e.path] = true
-        end
-    end
-    self.selected_set = inv
 end
 
 -- Devuelve true si el path está en el conjunto.

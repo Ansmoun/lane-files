@@ -36,8 +36,6 @@ local trash_mod  = require("tab.trash")
 local icons      = require("tab.icons")
 local bookmarks  = require("tab.bookmarks")
 local keys       = require("tab.keys")
-local progress_dialog = require("tab.progress_dialog")
-local watcher_mod = require("tab.watcher")
 
 local M = {}
 
@@ -101,7 +99,6 @@ function TabView.new(srv, theme, opts)
     local scroll_to_selected
     local set_view
     local update_selection_info
-    local refresh_keep_selection
     local _last_click = { time = 0, idx = 0 }
 
     -- Referencia al list.window. La obtiene el contenedor después
@@ -337,13 +334,6 @@ function TabView.new(srv, theme, opts)
     -- ── Navegación ───────────────────────────────────────────
     navigate_to = function(path, push_history)
         if path == self.state.cwd then return end
-        if not fs.is_dir(path) then
-            log.warn("files", "navegar: no existe o no es carpeta: %s", path)
-            if opts.on_error then
-                opts.on_error("No existe la carpeta: " .. path)
-            end
-            return
-        end
         self.state:set_cwd(path, push_history)
         refresh()
         if opts.on_cwd_change then
@@ -356,30 +346,20 @@ function TabView.new(srv, theme, opts)
     end
 
     go_back = function()
-        while self.state:go_back() do
-            if fs.is_dir(self.state.cwd) then
-                refresh()
-                if opts.on_cwd_change then
-                    opts.on_cwd_change(self.state.cwd)
-                end
-                return
+        if self.state:go_back() then
+            refresh()
+            if opts.on_cwd_change then
+                opts.on_cwd_change(self.state.cwd)
             end
-            log.warn("files", "volver: la carpeta ya no existe: %s",
-                self.state.cwd)
         end
     end
 
     go_forward = function()
-        while self.state:go_forward() do
-            if fs.is_dir(self.state.cwd) then
-                refresh()
-                if opts.on_cwd_change then
-                    opts.on_cwd_change(self.state.cwd)
-                end
-                return
+        if self.state:go_forward() then
+            refresh()
+            if opts.on_cwd_change then
+                opts.on_cwd_change(self.state.cwd)
             end
-            log.warn("files", "adelante: la carpeta ya no existe: %s",
-                self.state.cwd)
         end
     end
 
@@ -392,34 +372,19 @@ function TabView.new(srv, theme, opts)
         return self.state:selected_paths()
     end
 
-    -- Refresco que no pierde seleccion ni scroll. Lo usan el pegado,
-    -- el watcher inotify y las ops de archvos: la carpeta es la misma,
-    -- solo cambia su contenido.
-    refresh_keep_selection = function()
+    local function refresh_keep_selection()
         local prev_sel = self.state:selected()
-        local prev_cwd = self.state.cwd
-        local off = list and list.get_offset and list:get_offset() or 0
         refresh()
-        if self.state.cwd == prev_cwd and off > 0 then
-            if list and list.set_offset then list:set_offset(off) end
-            if icons_view and icons_view.set_offset then
-                icons_view:set_offset(off)
-            end
-        end
-        -- Sincronizar la seleccion con el archivo previo, pero SIN
-        -- scroll_to_selected(): el offset ya fue restaurado y forzar
-        -- la seleccion a la vista rebota el scroll al top en cada
-        -- refresco externo (PCManFM/Thunar solo siguen la seleccion
-        -- cuando el usuario la mueve con teclado, no al refrescar).
         if prev_sel then
             for i, e in ipairs(self.state.entries) do
                 if e.path == prev_sel.path then
                     self.state.selected_idx = i
-                    break
+                    scroll_to_selected()
+                    redraw()
+                    return
                 end
             end
         end
-        redraw()
     end
 
     local function do_copy()
@@ -470,7 +435,6 @@ function TabView.new(srv, theme, opts)
 
             local handle, err = ops_async.start(mode, paths, dst, {
                 overwrite = overwrite,
-                srv       = srv,
             })
             if not handle then
                 log.warn("files", "pegar: %s", tostring(err))
@@ -683,97 +647,6 @@ function TabView.new(srv, theme, opts)
         terminal.open(self.state.cwd)
     end
 
-    -- ── Extraer / comprimir ──
-    local function run_archive_op(handle, op_err, mode)
-        if not handle then
-            log.warn("files", "archive: %s", tostring(op_err))
-            refresh_keep_selection()
-            return
-        end
-        progress_dialog.track {
-            parent_win = parent_win(),
-            srv        = srv,
-            theme      = theme,
-            handle     = handle,
-            mode       = mode,
-            refresh    = refresh_keep_selection,
-        }
-    end
-
-    local function do_extract_here()
-        local paths = selected_paths()
-        if #paths == 0 then return end
-        local archive = require("tab.archive")
-        local handle, op_err = archive.extract(paths, self.state.cwd)
-        if not handle then
-            log.warn("files", "extract: %s", tostring(op_err))
-            return
-        end
-        run_archive_op(handle, op_err, "extract")
-    end
-
-    local function do_extract_to()
-        local paths = selected_paths()
-        if #paths == 0 then return end
-        local archive = require("tab.archive")
-        dialog.show {
-            parent_win = parent_win(), srv = srv, theme = theme,
-            title = "Extraer en...",
-            initial = self.state.cwd,
-            placeholder = "/ruta/de/destino",
-            accept_label = "Extraer",
-            on_accept = function(dst)
-                if not dst or dst == "" then return end
-                local handle, op_err = archive.extract(paths, dst)
-                if not handle then
-                    log.warn("files", "extract: %s", tostring(op_err))
-                    return
-                end
-                run_archive_op(handle, op_err, "extract")
-            end,
-        }
-    end
-
-    local function do_compress()
-        local paths = selected_paths()
-        if #paths == 0 then return end
-        local archive = require("tab.archive")
-        -- Sugerencia de nombre: el primer elemento + .tar.gz.
-        local first = self.state:selected()
-        local stem = (first and first.name or "archivos")
-            :gsub("%.[^.]+$", "")
-        dialog.show {
-            parent_win = parent_win(), srv = srv, theme = theme,
-            title = "Comprimir",
-            initial = stem .. ".tar.gz",
-            placeholder = "archivos.tar.gz / .tar.xz / .zip",
-            accept_label = "Comprimir",
-            on_accept = function(name)
-                if not name or name == "" then return end
-                local dst = name
-                if not dst:match("^/") then
-                    dst = fs.join(self.state.cwd, dst)
-                end
-                local handle, op_err = archive.compress(paths, dst)
-                if not handle then
-                    log.warn("files", "compress: %s", tostring(op_err))
-                    return
-                end
-                run_archive_op(handle, op_err, "compress")
-            end,
-        }
-    end
-
-    local function do_symlink()
-        local e = self.state:selected()
-        if not e then return end
-        local ok, err = ops.symlink(e.path, self.state.cwd)
-        if not ok then
-            log.warn("files", "symlink: %s", tostring(err))
-        end
-        refresh_keep_selection()
-    end
-
     local function do_open_with()
         local e = self.state:selected()
         if not e then return end
@@ -879,11 +752,8 @@ function TabView.new(srv, theme, opts)
     local ContextMenu = require("lib.widgets.contextmenu")
 
     local function show_context_for_entry(entry, mx, my)
-        local archive = require("tab.archive")
         local items = context.for_entry {
             is_dir        = entry.is_dir,
-            is_archive    = archive.is_archive(entry.path),
-            single        = (self.state:selection_count() or 0) <= 1,
             on_open       = function() open_selected() end,
             on_copy       = function() do_copy() end,
             on_cut        = function() do_cut() end,
@@ -895,13 +765,6 @@ function TabView.new(srv, theme, opts)
             end,
             on_properties = function() do_properties() end,
             on_open_with  = function() do_open_with() end,
-            on_open_new_tab = opts.on_open_new_tab and function()
-                opts.on_open_new_tab(entry.path)
-            end or nil,
-            on_extract_here = do_extract_here,
-            on_extract_to   = do_extract_to,
-            on_compress     = do_compress,
-            on_symlink      = do_symlink,
         }
         local cm = ContextMenu.new(srv, parent_win(), theme)
         cm:show(mx, my, items)
@@ -909,13 +772,12 @@ function TabView.new(srv, theme, opts)
 
     local function show_context_for_background(mx, my)
         local items = context.for_background {
-            can_paste    = clipboard.has_content(),
-            on_paste     = function() do_paste() end,
-            on_mkdir     = function() do_mkdir() end,
-            on_touch     = function() do_touch() end,
-            on_refresh   = function() refresh() end,
-            on_terminal  = function() do_terminal() end,
-            sort_submenu = context.sort_items(self.state, refresh),
+            can_paste  = clipboard.has_content(),
+            on_paste   = function() do_paste() end,
+            on_mkdir   = function() do_mkdir() end,
+            on_touch   = function() do_touch() end,
+            on_refresh = function() refresh() end,
+            on_terminal = function() do_terminal() end,
         }
         local cm = ContextMenu.new(srv, parent_win(), theme)
         cm:show(mx, my, items)
@@ -953,32 +815,8 @@ function TabView.new(srv, theme, opts)
         end
     end
 
-    -- ── Vigilancia inotify ─────────────────────────────────
-    -- Como PCManFM/Thunar: si algo cambia la carpeta por fuera
-    -- (otra app, un tar que se descomprime, otra pestana), la
-    -- vista se refresca sola. Debounce de 150 ms: los eventos
-    -- llegan en rafagas y no queremos 500 refrescos seguidos.
-    local watcher = watcher_mod.new()
-    local _watch_pending = false
-    if watcher then
-        local function arm_refresh()
-            if _watch_pending then return end
-            _watch_pending = true
-            srv:add_timeout(150, function()
-                _watch_pending = false
-                refresh_keep_selection()
-            end)
-        end
-        srv:add_fd(watcher.fd, function()
-            if watcher:drain() then arm_refresh() end
-        end)
-    end
-
     -- ── Refresh ─────────────────────────────────────────────
     refresh = function()
-        if watcher and watcher.path ~= self.state.cwd then
-            watcher:watch(self.state.cwd)
-        end
         local pattern = self.state.filter:match("^%*%*%s*(.+)$")
         local all, vis
         if pattern and pattern ~= "" then
@@ -1028,8 +866,6 @@ function TabView.new(srv, theme, opts)
         open            = open_selected,
         input           = { focused = false },
         go_up           = go_up,
-        on_back         = go_back,
-        on_forward      = go_forward,
         toggle_bookmark = toggle_bookmark,
         on_copy         = do_copy,
         on_cut          = do_cut,
@@ -1038,13 +874,9 @@ function TabView.new(srv, theme, opts)
         on_trash        = do_trash,
         on_delete       = do_delete,
         on_mkdir        = do_mkdir,
-        on_invert       = function()
-            self.state:invert_selection()
-            redraw()
-        end,
         on_refresh      = refresh,
         on_edit_path    = function()
-            if opts.on_edit_path then opts.on_edit_path(self.state.cwd) end
+            log.info("files", "Ctrl+L: edición de ruta (pendiente)")
         end,
         on_focus_filter = do_open_filter,
         on_move         = function(dir)
@@ -1059,7 +891,7 @@ function TabView.new(srv, theme, opts)
         if key.pressed and key.mods.ctrl then
             if key.name == "1" then set_view("list");  return true end
             if key.name == "2" then set_view("icons"); return true end
-            if key.name:lower() == "t" and key.mods.shift then
+            if key.name == "t" and key.mods.shift then
                 do_terminal()
                 return true
             end
@@ -1108,10 +940,6 @@ function TabView.new(srv, theme, opts)
     -- Destruye la tab: cancela timers y libera caches. Llamar
     -- antes de remover la tab del stack.
     self.destroy = function()
-        if watcher then
-            if srv.remove_fd then srv:remove_fd(watcher.fd) end
-            watcher:release()
-        end
         if icons_view and icons_view.destroy then
             icons_view:destroy()
         end

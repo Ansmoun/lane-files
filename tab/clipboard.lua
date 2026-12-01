@@ -24,7 +24,7 @@ end
 
 -- Devuelve (mode, paths). Copia superficial de la lista.
 function M.get()
-    return state.mode, { unpack(state.paths) }
+    return state.mode, { table.unpack(state.paths) }
 end
 
 -- Devuelve true si hay contenido para pegar.

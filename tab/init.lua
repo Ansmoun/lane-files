@@ -33,11 +33,6 @@ local session    = require("tab.session")
 
 local M = {}
 
--- Referencia al navbar de la ventana en curso. La asigna el build
--- al crearla; la necesita Tabs:add (definido antes) para el Ctrl+L.
--- Resuelve en tiempo de llamada, no de creacion de la tab.
-local navbar_ref
-
 -- ── Gestor de pestañas ─────────────────────────────────────
 local Tabs = {}
 Tabs.__index = Tabs
@@ -78,21 +73,6 @@ function Tabs:add(initial_path, snapshot)
             self:_on_bookmarks_change()
         end,
         get_parent_window = function() return self.window end,
-        on_edit_path = function(cwd)
-            if navbar_ref and navbar_ref.start_edit then
-                navbar_ref.start_edit(cwd)
-            end
-        end,
-        on_open_new_tab = function(path)
-            if self.opts.on_open_new_tab then
-                self.opts.on_open_new_tab(path)
-            end
-        end,
-        on_error = function(msg)
-            if self.opts.on_status_error then
-                self.opts.on_status_error(msg)
-            end
-        end,
     })
     view.tab_id = id
     view.tab_name = name
@@ -388,13 +368,6 @@ function M.new(srv, theme, opts)
         switch_to(entry.id)
     end
 
-    -- Ganchos para las pestañas: disponibles en Tabs:add vía
-    -- tabs.opts (new_tab y status_view son locales del build).
-    tabs.opts.on_open_new_tab = function(p) new_tab(p) end
-    tabs.opts.on_status_error = function(msg)
-        if status_view then status_view:set_info(msg) end
-    end
-
     tabs.on_tab_renamed = function() sync_tabs_bar() end
     tabs.on_active_changed = function(v)
         -- El breadcrumb difiere la navegacion 400 ms para
@@ -597,16 +570,12 @@ function M.new(srv, theme, opts)
                 { label = "Seleccionar todo", on_click = function()
                     if v then v.state:select_all(); v.redraw() end
                 end },
-                { label = "Invertir selección", on_click = function()
-                    if v then v.state:invert_selection(); v.redraw() end
-                end },
                 { label = "Filtrar...", on_click = do_open_filter },
             }
         end },
         { label = "Ver", build = function()
             local v = active()
             local mode = v and v.state.view_mode or "list"
-            local context = require("tab.context")
             return {
                 { label = "Vista de lista",
                   on_click = function() set_view("list") end,
@@ -614,10 +583,6 @@ function M.new(srv, theme, opts)
                 { label = "Vista de iconos",
                   on_click = function() set_view("icons") end,
                   enabled = mode ~= "icons" },
-                { sep = true },
-                { label = "Ordenar por",
-                  submenu = v and context.sort_items(v.state, v.refresh)
-                                  or nil },
                 { sep = true },
                 { label = (v and v.state.show_hidden
                           and "Ocultar ocultos" or "Mostrar ocultos"),
@@ -695,7 +660,6 @@ function M.new(srv, theme, opts)
 
     -- ── Navbar ──────────────────────────────────────────────
     navbar_view = navbar.new(theme, {
-        -- (la referencia para Tabs:add se publica justo despues)
         srv     = srv,
         back    = go_back,
         forward = go_forward,
@@ -712,7 +676,6 @@ function M.new(srv, theme, opts)
         -- fila completa de menús. Libera ~400px de ancho.
         compact_menubar = true,
     })
-    navbar_ref = navbar_view
 
     -- ── Layout ──────────────────────────────────────────────
     -- Fila superior: hamburguesa, espacio, pestañas, spacer

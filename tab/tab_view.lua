@@ -205,6 +205,11 @@ function TabView.new(srv, theme, opts)
         end,
     }
     list.draw_row = row.make_draw_row(theme, self.state, ROW_H)
+    -- Click en zona vacia del listado: deseleccionar todo.
+    list.on_blank_click = function()
+        self.state:clear_selection()
+        redraw()
+    end
     list.on_wheel = function(s, direction)
         local delta = (direction == 4) and -13 or 13
         s:set_offset(s:get_offset() + delta)
@@ -271,6 +276,11 @@ function TabView.new(srv, theme, opts)
         if self.on_right_click_handler then
             self.on_right_click_handler(item, idx, mx, my)
         end
+    end
+    -- Click en zona sin iconos: deseleccionar todo.
+    icons_view.on_blank_click = function()
+        self.state:clear_selection()
+        redraw()
     end
 
     local icons_slider = W.ScrollBar.new {

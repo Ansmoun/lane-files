@@ -48,6 +48,7 @@ function IconsView.new(theme, state)
 
     self.on_click       = nil
     self.on_right_click = nil
+    self.on_blank_click = nil
 
     self.min_w = 300
     self.min_h = 100
@@ -456,6 +457,9 @@ function IconsView:on_mouse_press(mx, my, button)
     if idx < 0 then
         if button == 3 and self.on_right_click then
             self.on_right_click(nil, nil, mx, my)
+        elseif button == 1 and self.on_blank_click then
+            -- Click en zona sin iconos: deseleccionar.
+            self.on_blank_click()
         end
         return
     end

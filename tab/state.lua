@@ -79,6 +79,9 @@ end
 
 function State:set_entries(entries)
     self.entries = entries or {}
+    -- Deseleccion explicita (click en zona vacia): el refresh no
+    -- debe devolver el foco a la primera fila.
+    if self.selected_idx == 0 then return end
     if self.selected_idx > #self.entries then
         self.selected_idx = #self.entries
     end
@@ -157,6 +160,16 @@ function State:select_range(idx)
         if e then self.selected_set[e.path] = true end
     end
     self.selected_idx = idx
+end
+
+-- Deseleccionar todo: sin foco ni conjunto. selected_idx = 0
+-- significa "nada activo": selected() devuelve nil, las filas
+-- se pintan sin foco ni resaltado, y las operaciones que
+-- actuan sobre la seleccion no tienen objetivo.
+function State:clear_selection()
+    self.selected_idx = 0
+    self.anchor_idx = 0
+    self.selected_set = {}
 end
 
 -- Ctrl+A: selecciona todo lo visible.
